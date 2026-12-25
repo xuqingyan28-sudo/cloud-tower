@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>云端叠叠塔</title><style>body{background:linear-gradient(180deg,#ffd9a0,#ffb3c7 55%,#8ec9ff)}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;font-family:system-ui,-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+#hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-around;padding:14px 8px;color:#fff;font-weight:700;font-size:17px;z-index:5;text-shadow:0 2px 8px rgba(0,0,0,.45)}
+canvas{display:block;width:100vw;height:100dvh}
+#tip{position:fixed;bottom:18px;left:0;right:0;text-align:center;color:#fff;font-size:15px;opacity:.92;z-index:5;text-shadow:0 2px 8px rgba(0,0,0,.5);pointer-events:none;padding:0 16px}
+.hidden{display:none!important}
+#over{position:fixed;inset:0;background:rgba(10,12,35,.55);display:flex;align-items:center;justify-content:center;z-index:10}
+.card{background:#fff;border-radius:24px;padding:32px 28px;text-align:center;width:min(84vw,340px);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.big{font-size:30px;font-weight:800;margin-bottom:12px;color:#23264d}
+.card p{font-size:17px;color:#444;margin:8px 0;line-height:1.6}
+.card button{margin-top:18px;background:linear-gradient(135deg,#6a5cff,#00c2ff);color:#fff;border:0;border-radius:999px;padding:14px 38px;font-size:18px;font-weight:700;cursor:pointer}
+.card button:active{transform:scale(.96)}
+</style></head>
+<body><div id="hud"><div>🏢 <span id="score">0</span> 层</div><div>连击 <span id="combo">0</span></div><div>🏆 <span id="bestHud">0</span></div></div>
+<canvas id="game"></canvas>
+<div id="tip">👆 点击屏幕放下楼块 · 对齐越准，楼盖得越高！</div>
+<div id="over" class="hidden"><div class="card"><div class="big">🏙️ 结算</div><p id="result"></p><p id="best"></p><button id="again">再盖一栋</button></div></div>
+<script>
+const c=document.getElementById('game'),x=c.getContext('2d');
+let W,H,DPR;function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*DPR;c.height=H*DPR;x.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',resize);resize();
+const $=id=>document.getElementById(id);
+const COLORS=['#ff6b8a','#ffa94d','#ffd43b','#69db7c','#38d9a9','#4dabf7','#9775fa','#f783ac'];
+let blocks,cur,score,combo,playing,camY,frame,falling,msg,msgA;
+const BH=34;
+function baseW(){return Math.min(W*0.62,300)}
+function reset(){blocks=[{x:W/2-baseW()/2,w:baseW(),c:'#5c6b8a'}];score=0;combo=0;playing=true;camY=0;frame=0;falling=[];msg='';msgA=0;
+ $('over').classList.add('hidden');$('bestHud').textContent=localStorage.getItem('tower-best')||0;newCur();upd()}
+function newCur(){const top=blocks[blocks.length-1];const speed=Math.min(2.2+score*0.14,6.5);
+ cur={x:score%2?W-top.w-10:10,w:top.w,dir:score%2?-1:1,speed,c:COLORS[score%COLORS.length]}}
+function upd(){$('score').textContent=score;$('combo').textContent=combo}
+function groundY(){return H-110}
+function blockY(i){return groundY()-(i+1)*BH+camY}
+function drop(){if(!playing||!cur)return;const top=blocks[blocks.length-1];
+ const left=Math.max(cur.x,top.x),right=Math.min(cur.x+cur.w,top.x+top.w),overlap=right-left;
+ if(overlap<=4){falling.push({x:cur.x,y:blockY(blocks.length),w:cur.w,c:cur.c,vy:0,vx:cur.dir*2,rot:0});cur=null;setTimeout(gameOver,650);playing=false;return}
+ const diff=Math.abs(cur.x-top.x);
+ if(diff<7){blocks.push({x:top.x,w:top.w,c:cur.c});combo++;msg=combo>1?'完美 ×'+combo+'！':'完美对齐！';msgA=1}
+ else{ // trimmed piece falls
+   if(cur.x<top.x)falling.push({x:cur.x,y:blockY(blocks.length),w:left-cur.x,c:cur.c,vy:0,vx:-1.5,rot:0});
+   else falling.push({x:right,y:blockY(blocks.length),w:cur.x+cur.w-right,c:cur.c,vy:0,vx:1.5,rot:0});
+   blocks.push({x:left,w:overlap,c:cur.c});combo=0}
+ score++;upd();newCur()}
+function gameOver(){const best=Math.max(score,+(localStorage.getItem('tower-best')||0));localStorage.setItem('tower-best',best);
+ $('result').innerHTML='你盖了 <b>'+score+'</b> 层楼！';$('best').textContent='🏆 历史最高：'+best+' 层';$('over').classList.remove('hidden')}
+function drawBlock(b,y){x.fillStyle=b.c;x.beginPath();x.roundRect(b.x,y,b.w,BH-3,6);x.fill();
+ x.fillStyle='rgba(255,255,255,.28)';x.fillRect(b.x+4,y+3,b.w-8,7);
+ x.fillStyle='rgba(255,240,180,.95)';
+ const n=Math.max(1,Math.floor(b.w/34));
+ for(let i=0;i<n;i++){const wx=b.x+12+i*(b.w-24)/Math.max(n-1,1);if(b.w>44)x.fillRect(wx-5,y+15,10,11)}}
+function loop(){requestAnimationFrame(loop);frame++;
+ let g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#ffe3b3');g.addColorStop(0.55,'#ffb3c7');g.addColorStop(1,'#8ec9ff');
+ x.fillStyle=g;x.fillRect(0,0,W,H);
+ // sun & clouds
+ x.fillStyle='rgba(255,236,170,.95)';x.beginPath();x.arc(W-70,110,38,0,7);x.fill();
+ x.fillStyle='rgba(255,255,255,.75)';
+ for(let i=0;i<4;i++){const cx=((i*230+frame*0.25)%(W+220))-110,cy=90+i*95;x.beginPath();x.ellipse(cx,cy,52,18,0,0,7);x.ellipse(cx+34,cy+5,38,14,0,0,7);x.fill()}
+ // camera follows top
+ const targetCam=Math.max(0,(blocks.length-7)*BH);camY+=(targetCam-camY)*0.08;
+ // ground
+ x.fillStyle='#6a8f5f';x.fillRect(0,groundY()+camY,W,H);
+ x.fillStyle='#87b878';x.fillRect(0,groundY()+camY,W,12);
+ blocks.forEach((b,i)=>{const y=blockY(i);if(y>-60&&y<H+60)drawBlock(b,y)});
+ if(playing&&cur){cur.x+=cur.dir*cur.speed;if(cur.x<4){cur.x=4;cur.dir=1}if(cur.x+cur.w>W-4){cur.x=W-4-cur.w;cur.dir=-1}
+  // guide line
+  x.strokeStyle='rgba(255,255,255,.55)';x.setLineDash([5,7]);x.beginPath();x.moveTo(cur.x,blockY(blocks.length)+BH);x.lineTo(cur.x,groundY()+camY);x.moveTo(cur.x+cur.w,blockY(blocks.length)+BH);x.lineTo(cur.x+cur.w,groundY()+camY);x.stroke();x.setLineDash([]);
+  drawBlock(cur,blockY(blocks.length))}
+ falling=falling.filter(f=>f.y<H+80);
+ for(const f of falling){f.vy+=0.55;f.y+=f.vy;f.x+=f.vx;f.rot+=0.03;x.save();x.translate(f.x+f.w/2,f.y+BH/2);x.rotate(f.rot);drawBlock({x:-f.w/2,w:f.w,c:f.c},-BH/2);x.restore()}
+ if(msgA>0){x.globalAlpha=msgA;x.font='bold 30px system-ui';x.textAlign='center';x.fillStyle='#fff';x.shadowColor='rgba(0,0,0,.35)';x.shadowBlur=8;
+  x.fillText(msg,W/2,H*0.3);x.shadowBlur=0;x.globalAlpha=1;msgA-=0.014}
+}
+function tap(e){if(e.target.id==='again')return;e.preventDefault();drop()}
+c.addEventListener('touchstart',tap,{passive:false});
+c.addEventListener('mousedown',tap);
+$('again').onclick=e=>{e.stopPropagation();reset()};
+reset();loop();
+</script></body></html>
